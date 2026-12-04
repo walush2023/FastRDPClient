@@ -61,11 +61,17 @@ struct ContentView: View {
             }
         }
         .alert(item: $sessions.failure) { f in
-            Alert(title: Text(f.title), message: Text(f.message),
+            let c = store.connection(id: f.connectionID)
+            if f.canRetry, let c {
+                return Alert(title: Text(f.title), message: Text(f.message),
+                             primaryButton: .default(Text("Connect Again")) { connect(c) },
+                             secondaryButton: .cancel(Text("Close")))
+            }
+            return Alert(title: Text(f.title), message: Text(f.message),
                   primaryButton: .default(Text(f.openPrivacySettings ? String(localized: "Open System Settings") : (f.wrongPassword ? String(localized: "Enter Password Again") : String(localized: "Show Log")))) {
                       if f.openPrivacySettings {
                           NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork")!)
-                      } else if f.wrongPassword, let c = store.connection(id: f.connectionID) {
+                      } else if f.wrongPassword, let c {
                           Keychain.delete(account: c.keychainAccount)
                           passwordPrompt = c
                       } else {
@@ -87,7 +93,7 @@ struct ContentView: View {
         .onAppear(perform: connectFromCommandLine)
     }
 
-    /// `MacRDP --connect "<name, host or id>"` connects right after launch (for scripts, Shortcuts, Alfred…).
+    /// `FastRDPClient --connect "<name, host or id>"` connects right after launch (for scripts, Shortcuts, Alfred…).
     private func connectFromCommandLine() {
         let args = CommandLine.arguments
         guard let i = args.firstIndex(of: "--connect"), i + 1 < args.count else { return }
@@ -284,10 +290,18 @@ struct StatusDot: View {
     private var color: Color {
         switch state {
         case .connected: return .green
-        case .connecting: return .orange
+        case .connecting, .reconnecting: return .orange
         case .failed: return .red
         case nil: return .clear
         }
+    }
+}
+
+private func statusBadge(_ state: SessionManager.State) -> String {
+    switch state {
+    case .connected: return String(localized: "Connected")
+    case .reconnecting: return String(localized: "Reconnecting…")
+    default: return String(localized: "Connecting…")
     }
 }
 
@@ -307,7 +321,7 @@ struct ConnectionCard: View {
                         .foregroundStyle(.white.opacity(0.9)))
                     .frame(height: 110)
                 if let state {
-                    Text(state == .connected ? String(localized: "Connected") : String(localized: "Connecting…"))
+                    Text(statusBadge(state))
                         .font(.caption2.weight(.semibold))
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(.thinMaterial, in: Capsule())

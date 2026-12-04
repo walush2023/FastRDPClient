@@ -1,6 +1,6 @@
 import Foundation
 
-/// Unit checks runnable without Xcode: `MacRDP --self-test` (exit code = number of failures).
+/// Unit checks runnable without Xcode: `FastRDPClient --self-test` (exit code = number of failures).
 /// (Swift Testing and XCTest both need Xcode; the Command Line Tools alone cannot run them.)
 enum SelfTest {
     nonisolated(unsafe) static var failures = 0

@@ -1,4 +1,4 @@
-# MacRDP - Windows host setup
+# Fast RDP Client - Windows host setup
 # Run in an elevated PowerShell on the Windows PC you connect to:
 #   Set-ExecutionPolicy -Scope Process Bypass; .\windows-setup.ps1
 # Then sign out of Windows (or reboot) so new sessions pick up the changes.
@@ -43,8 +43,9 @@ foreach ($v in $values) {
 # Firewall: RDP over TCP and UDP 3389
 Enable-NetFirewallRule -DisplayGroup 'Remote Desktop' -ErrorAction SilentlyContinue
 foreach ($proto in 'TCP', 'UDP') {
-    if (-not (Get-NetFirewallRule -DisplayName "MacRDP RDP $proto" -ErrorAction SilentlyContinue)) {
-        New-NetFirewallRule -DisplayName "MacRDP RDP $proto" -Direction Inbound -Protocol $proto `
+    # "MacRDP RDP ..." is the rule name used by earlier versions of this script.
+    if (-not (Get-NetFirewallRule -DisplayName "Fast RDP Client RDP $proto", "MacRDP RDP $proto" -ErrorAction SilentlyContinue)) {
+        New-NetFirewallRule -DisplayName "Fast RDP Client RDP $proto" -Direction Inbound -Protocol $proto `
             -LocalPort 3389 -Action Allow | Out-Null
     }
 }

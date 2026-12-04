@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds a signed, notarized and stapled DMG for distribution: build/MacRDP-<version>.dmg
+# Builds a signed, notarized and stapled DMG for distribution: build/FastRDPClient-<version>.dmg
 #
 # Needs:
 #   - a "Developer ID Application" certificate in your login keychain
@@ -12,8 +12,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="$(cat "$ROOT/VERSION")"
-APP="$ROOT/build/MacRDP.app"
-DMG="$ROOT/build/MacRDP-$VERSION.dmg"
+APP="$ROOT/build/Fast RDP Client.app"
+DMG="$ROOT/build/FastRDPClient-$VERSION.dmg"
 PROFILE="${NOTARY_PROFILE:-macrdp-notary}"
 
 IDS="$(security find-identity -v -p codesigning)"
@@ -34,7 +34,7 @@ rm -rf "$STAGE" "$DMG"
 mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
-hdiutil create -volname "MacRDP $VERSION" -srcfolder "$STAGE" -fs HFS+ -format ULFO -ov "$DMG" >/dev/null
+hdiutil create -volname "Fast RDP Client $VERSION" -srcfolder "$STAGE" -fs HFS+ -format ULFO -ov "$DMG" >/dev/null
 rm -rf "$STAGE"
 codesign --force --timestamp --sign "$SIGN_IDENTITY" "$DMG"
 

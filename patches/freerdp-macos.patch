@@ -15,10 +15,11 @@
  	if (!sdl->setFullscreen(freerdp_settings_get_bool(context->settings, FreeRDP_Fullscreen) ||
  	                            freerdp_settings_get_bool(context->settings, FreeRDP_UseMultimon),
  	                        true))
-@@ -468,13 +474,26 @@
+@@ -467,14 +473,27 @@
+ 				h = _windowHeight;
  			else
  				h = freerdp_settings_get_uint32(settings, FreeRDP_DesktopHeight);
- 		}
++		}
 +#if defined(__APPLE__)
 +		else if (freerdp_settings_get_bool(settings, FreeRDP_Fullscreen) &&
 +		         !freerdp_settings_get_bool(settings, FreeRDP_UseMultimon))
@@ -28,7 +29,7 @@
 +			 * animation starts, then grow again. */
 +			w = w * 3 / 4;
 +			h = h * 3 / 4;
-+		}
+ 		}
 +#endif
  
  		Uint32 flags = SDL_WINDOW_HIGH_PIXEL_DENSITY;
@@ -42,6 +43,18 @@
  		}
  
  		if (freerdp_settings_get_bool(settings, FreeRDP_UseMultimon))
+@@ -834,6 +853,11 @@
+ 			{
+ 				// Retry was successful, discard dialog
+ 				getDialog().show(false);
++				if (getenv("FASTRDP_EVENTS"))
++				{
++					(void)printf("FASTRDP_EVENT reconnected\n");
++					(void)fflush(stdout);
++				}
+ 				continue;
+ 			}
+ 			else
 --- a/client/SDL/SDL3/sdl_window.cpp
 +++ b/client/SDL/SDL3/sdl_window.cpp
 @@ -22,6 +22,10 @@
@@ -130,6 +143,49 @@
  
  		const auto name = freerdp_settings_get_server_name(settings);
  		const auto port = freerdp_settings_get_uint32(settings, FreeRDP_ServerPort);
+--- a/client/SDL/SDL3/dialogs/sdl_dialogs.cpp
++++ b/client/SDL/SDL3/dialogs/sdl_dialogs.cpp
+@@ -237,7 +237,26 @@
+ 	auto sdl = get_context(instance->context);
+ 	auto settings = instance->context->settings;
+ 	const BOOL enabled = freerdp_settings_get_bool(settings, FreeRDP_AutoReconnectionEnabled);
+-	const size_t delay = freerdp_settings_get_uint32(settings, FreeRDP_TcpConnectTimeout);
++	/* fastrdp: back off 1, 2, 4, 8, then 10 s between attempts. Upstream waits the full TCP
++	 * connect timeout (15 s) every time, over five minutes for 20 attempts on a LAN. */
++	const size_t delay = (current < 4) ? (size_t{ 1000 } << current) : size_t{ 10000 };
++	/* fastrdp: with FASTRDP_EVENTS set, the host app shows its own native reconnect window, so
++	 * report progress on stdout instead of drawing the SDL dialog. */
++	const bool hostEvents = getenv("FASTRDP_EVENTS") != nullptr;
++	const size_t maxRetries = freerdp_settings_get_uint32(settings, FreeRDP_AutoReconnectMaxRetries);
++	if (hostEvents && ((strcmp(what, "connection") == 0) || (strcmp(what, "arm-transport") == 0)))
++	{
++		if (!enabled || (current >= maxRetries))
++		{
++			(void)printf("FASTRDP_EVENT reconnect_failed\n");
++			(void)fflush(stdout);
++			return -1;
++		}
++		(void)printf("FASTRDP_EVENT reconnecting %" PRIuz " %" PRIuz " %" PRIuz "\n", current + 1,
++		             maxRetries, delay);
++		(void)fflush(stdout);
++		return WINPR_ASSERTING_INT_CAST(ssize_t, delay);
++	}
+ 
+ 	sdl->getDialog().setTitle("Retry connection to %s",
+ 	                          freerdp_settings_get_server_name(instance->context->settings));
+@@ -265,9 +284,9 @@
+ 	if (current >= max)
+ 	{
+ 		sdl->getDialog().showError(
+-		    "[%s] retries exceeded. Your VM failed to start. Try again later or contact your "
+-		    "tech support for help if this keeps happening.",
+-		    what);
++		    "[%s] Could not reconnect after %" PRIuz " attempts. Check the network and try "
++		    "again.",
++		    what, max);
+ 		return -1;
+ 	}
+ 
 --- a/client/SDL/SDL3/CMakeLists.txt
 +++ b/client/SDL/SDL3/CMakeLists.txt
 @@ -157,6 +157,9 @@

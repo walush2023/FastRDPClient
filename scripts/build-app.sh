@@ -1,9 +1,9 @@
 #!/bin/bash
-# Builds build/MacRDP.app. Bundles build/freerdp if present (run scripts/build-freerdp.sh first).
+# Builds "build/Fast RDP Client.app". Bundles build/freerdp if present (run scripts/build-freerdp.sh first).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-APP="$ROOT/build/MacRDP.app"
+APP="$ROOT/build/Fast RDP Client.app"
 VERSION="$(cat "$ROOT/VERSION" 2>/dev/null || echo 0.1.0)"
 
 # Code signing. A stable identity matters: the Keychain remembers which app may read a saved password by
@@ -27,7 +27,7 @@ sign() { codesign --force "${SIGN_FLAGS[@]}" --sign "$SIGN_IDENTITY" "$@" >/dev/
 cd "$ROOT"
 echo "==> Compiling"
 swift build -c release --arch arm64 >/dev/null
-BIN="$(swift build -c release --arch arm64 --show-bin-path)/MacRDP"
+BIN="$(swift build -c release --arch arm64 --show-bin-path)/FastRDPClient"
 
 echo "==> Self test"
 "$BIN" --self-test
@@ -35,7 +35,7 @@ echo "==> Self test"
 echo "==> Assembling $APP"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/MacRDP"
+cp "$BIN" "$APP/Contents/MacOS/FastRDPClient"
 cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/" 2>/dev/null || true
 cp -R "$ROOT/Resources/"*.lproj "$APP/Contents/Resources/"   # English (default) + Traditional Chinese
 
@@ -44,12 +44,12 @@ cat > "$APP/Contents/Info.plist" <<EOF
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>MacRDP</string>
+  <key>CFBundleName</key><string>Fast RDP Client</string>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hant</string></array>
-  <key>CFBundleDisplayName</key><string>MacRDP</string>
+  <key>CFBundleDisplayName</key><string>Fast RDP Client</string>
   <key>CFBundleIdentifier</key><string>com.walush.macrdp</string>
-  <key>CFBundleExecutable</key><string>MacRDP</string>
+  <key>CFBundleExecutable</key><string>FastRDPClient</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$VERSION</string>
@@ -58,7 +58,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
-  <key>NSLocalNetworkUsageDescription</key><string>MacRDP connects to Remote Desktop PCs on your local network.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Fast RDP Client connects to Remote Desktop PCs on your local network.</string>
   <key>NSMicrophoneUsageDescription</key><string>Used when microphone redirection is turned on for a connection.</string>
   <key>CFBundleDocumentTypes</key>
   <array>
@@ -77,7 +77,7 @@ if [ -x "$ROOT/build/freerdp/bin/sdl-freerdp" ]; then
   echo "==> Bundling FreeRDP as a helper app"
   # sdl-freerdp lives in its own bundle so macOS can show (and remember) the Local Network prompt for it;
   # a bare executable is denied silently. Libraries go to Contents/lib (@loader_path/../lib).
-  HELPER="$APP/Contents/Helpers/MacRDP Session.app"
+  HELPER="$APP/Contents/Helpers/Fast RDP Session.app"
   mkdir -p "$HELPER/Contents/MacOS"
   cp "$ROOT/build/freerdp/bin/sdl-freerdp" "$HELPER/Contents/MacOS/sdl-freerdp"
   cp -R "$ROOT/build/freerdp/lib" "$HELPER/Contents/lib"
@@ -88,8 +88,8 @@ if [ -x "$ROOT/build/freerdp/bin/sdl-freerdp" ]; then
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>MacRDP Session</string>
-  <key>CFBundleDisplayName</key><string>MacRDP Session</string>
+  <key>CFBundleName</key><string>Fast RDP Session</string>
+  <key>CFBundleDisplayName</key><string>Fast RDP Session</string>
   <key>CFBundleIdentifier</key><string>com.walush.macrdp.session</string>
   <key>CFBundleExecutable</key><string>sdl-freerdp</string>
   <key>CFBundlePackageType</key><string>APPL</string>

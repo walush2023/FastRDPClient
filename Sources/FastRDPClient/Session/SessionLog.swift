@@ -4,7 +4,7 @@ import Foundation
 ///
 /// - Keeps the file bounded: past `maxBytes` the file is started over (with the command line kept), so a
 ///   debug log level left on for days cannot fill the disk.
-/// - Watches the output for the few markers MacRDP reacts to, so nothing ever has to read the log file
+/// - Watches the output for the few markers the app reacts to, so nothing ever has to read the log file
 ///   back (reading a multi-GB log on the main thread is what froze the app).
 final class SessionLog: @unchecked Sendable {
     struct Markers: Sendable {
@@ -12,6 +12,19 @@ final class SessionLog: @unchecked Sendable {
         var authFailed = false
         var unreachable = false
         var certificateError = false
+        /// FreeRDP gave up reconnecting after the connection dropped.
+        var reconnectFailed = false
+        /// Another client took over the Windows session.
+        var replacedByOtherConnection = false
+        /// The session was signed out or disconnected on the Windows side.
+        var endedByServer = false
+    }
+
+    /// Reconnect progress reported by the patched sdl-freerdp (`FASTRDP_EVENT ...` lines on stdout).
+    enum Event: Sendable {
+        case reconnecting(attempt: Int, max: Int, delayMs: Int)
+        case reconnected
+        case reconnectFailed
     }
 
     let pipe = Pipe()
@@ -23,11 +36,15 @@ final class SessionLog: @unchecked Sendable {
     private var written: UInt64 = 0
     private var _markers = Markers()
     private var onLogon: (@Sendable () -> Void)?
+    private let onEvent: @Sendable (Event) -> Void
+    private var pendingLine = ""
     private let eof = DispatchSemaphore(value: 0)
 
     var markers: Markers { lock.lock(); defer { lock.unlock() }; return _markers }
 
-    init(url: URL, header: String, maxBytes: UInt64 = 32 * 1024 * 1024, onLogon: @escaping @Sendable () -> Void) {
+    init(url: URL, header: String, maxBytes: UInt64 = 32 * 1024 * 1024,
+         onLogon: @escaping @Sendable () -> Void, onEvent: @escaping @Sendable (Event) -> Void) {
+        self.onEvent = onEvent
         self.url = url
         self.header = Data(header.utf8)
         self.maxBytes = maxBytes
@@ -63,6 +80,30 @@ final class SessionLog: @unchecked Sendable {
         if Self.authErrors.contains(where: text.contains) { _markers.authFailed = true }
         if text.contains("Couldn't get socket ip address") || text.contains("ConnectLayer") { _markers.unreachable = true }
         if text.contains("certificate"), text.contains("ERROR") { _markers.certificateError = true }
+        if text.contains("ERRINFO_DISCONNECTED_BY_OTHER") { _markers.replacedByOtherConnection = true }
+        if text.contains("ERRINFO_LOGOFF_BY_USER") || text.contains("ERRINFO_RPC_INITIATED_DISCONNECT")
+            || text.contains("ERRINFO_RPC_INITIATED_LOGOFF") || text.contains("ERRINFO_IDLE_TIMEOUT") {
+            _markers.endedByServer = true
+        }
+        // Events are whole lines; keep a partial last line until the rest arrives.
+        var events: [Event] = []
+        if text.contains("FASTRDP_EVENT") || !pendingLine.isEmpty {
+            let lines = (pendingLine + text).split(separator: "\n", omittingEmptySubsequences: false)
+            pendingLine = text.hasSuffix("\n") ? "" : String(lines.last ?? "")
+            for line in lines.dropLast() where line.hasPrefix("FASTRDP_EVENT ") {
+                let f = line.split(separator: " ")
+                switch f.count > 1 ? f[1] : "" {
+                case "reconnecting" where f.count >= 5:
+                    events.append(.reconnecting(attempt: Int(f[2]) ?? 0, max: Int(f[3]) ?? 0, delayMs: Int(f[4]) ?? 0))
+                case "reconnected": events.append(.reconnected)
+                case "reconnect_failed":
+                    _markers.reconnectFailed = true
+                    events.append(.reconnectFailed)
+                default: break
+                }
+            }
+            if pendingLine.count > 4096 { pendingLine = "" }
+        }
 
         if written + UInt64(data.count) > maxBytes {
             try? handle?.truncate(atOffset: 0)
@@ -74,6 +115,7 @@ final class SessionLog: @unchecked Sendable {
         written += UInt64(data.count)
         lock.unlock()
         fireLogon?()
+        events.forEach(onEvent)
     }
 
     /// Call once the child process has started: the app's copy of the pipe's write end must be closed,

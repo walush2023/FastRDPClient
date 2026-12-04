@@ -7,6 +7,8 @@ import Network
 final class SessionManager: ObservableObject {
     enum State: Equatable {
         case connecting, connected, failed(String)
+        /// The connection dropped and FreeRDP is trying again.
+        case reconnecting(attempt: Int, max: Int, nextTry: Date)
     }
 
     struct Failure: Identifiable {
@@ -17,18 +19,27 @@ final class SessionManager: ObservableObject {
         let logURL: URL
         let wrongPassword: Bool
         var openPrivacySettings = false
+        /// Offer a "Connect Again" button.
+        var canRetry = false
     }
 
     @Published private(set) var states: [UUID: State] = [:]
-    @Published var failure: Failure?
+    @Published var failure: Failure? {
+        // The alert lives in the main window: bring it back if it was closed or is on another Space.
+        didSet { if failure != nil { NotificationCenter.default.post(name: .showMainWindow, object: nil) } }
+    }
 
     private var processes: [UUID: Process] = [:]
     private var relays: [UUID: LocalRelay] = [:]
+    private var names: [UUID: String] = [:]
+    private lazy var reconnectPanels = ReconnectPanels(manager: self)
+
+    var runningCount: Int { processes.count }
     let logDirectory: URL
 
     init() {
         logDirectory = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Logs/MacRDP", isDirectory: true)
+            .appendingPathComponent("Logs/FastRDPClient", isDirectory: true)
         try? FileManager.default.createDirectory(at: logDirectory, withIntermediateDirectories: true)
     }
 
@@ -43,7 +54,7 @@ final class SessionManager: ObservableObject {
             candidates.append(custom)
         }
         candidates.append(Bundle.main.bundleURL
-            .appendingPathComponent("Contents/Helpers/MacRDP Session.app/Contents/MacOS/sdl-freerdp").path)
+            .appendingPathComponent("Contents/Helpers/Fast RDP Session.app/Contents/MacOS/sdl-freerdp").path)
         candidates += ["/opt/homebrew/bin/sdl-freerdp", "/usr/local/bin/sdl-freerdp"]
         return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
             .map { URL(fileURLWithPath: $0) }
@@ -57,7 +68,7 @@ final class SessionManager: ObservableObject {
         }
         states[c.id] = .connecting
         Task { @MainActor in
-            // Probing from the app itself makes macOS show its Local Network prompt for MacRDP;
+            // Probing from the app itself makes macOS show its Local Network prompt for this app;
             // sdl-freerdp then inherits the permission. It also gives a clearer error than FreeRDP.
             let result = await Self.probe(host: c.host, port: c.port)
             switch result {
@@ -67,7 +78,7 @@ final class SessionManager: ObservableObject {
             case .localNetworkDenied:
                 states[c.id] = nil
                 failure = Failure(connectionID: c.id, title: String(localized: "Local Network access needed"),
-                                  message: String(localized: "Turn on MacRDP in System Settings → Privacy & Security → Local Network, then connect again."),
+                                  message: String(localized: "Turn on Fast RDP Client in System Settings → Privacy & Security → Local Network, then connect again."),
                                   logURL: logURL(for: c.id), wrongPassword: false, openPrivacySettings: true)
             case .unreachable(let why):
                 states[c.id] = nil
@@ -139,17 +150,21 @@ final class SessionManager: ObservableObject {
         let args = FreeRDPCommand.arguments(for: c, credentials: credentials, relayPort: relayPort)
         let log = logURL(for: c.id)
         let id = c.id
-        let sessionLog = SessionLog(url: log, header: "# " + FreeRDPCommand.redacted(args).joined(separator: " ") + "\n") {
+        let sessionLog = SessionLog(url: log, header: "# " + FreeRDPCommand.redacted(args).joined(separator: " ") + "\n",
+                                    onLogon: {
             Task { @MainActor in
-                if self.processes[id] != nil { self.states[id] = .connected }
+                if self.processes[id] != nil, self.states[id] == .connecting { self.states[id] = .connected }
             }
-        }
+        }, onEvent: { event in
+            Task { @MainActor in self.handle(event, id: id) }
+        })
 
         let p = Process()
         p.executableURL = bin
         p.arguments = ["/args-from:stdin"]
         var env = ProcessInfo.processInfo.environment
         env["SDL_VIDEO_MAC_FULLSCREEN_SPACES"] = "1"
+        env["FASTRDP_EVENTS"] = "1"   // reconnect progress goes to our native window, not an SDL dialog
         p.environment = env
         let stdin = Pipe()
         p.standardInput = stdin
@@ -179,6 +194,7 @@ final class SessionManager: ObservableObject {
         try? stdin.fileHandleForWriting.close()
 
         processes[id] = p
+        names[id] = c.displayName
         states[id] = .connecting
         store.markConnected(id)
     }
@@ -191,20 +207,47 @@ final class SessionManager: ObservableObject {
         processes.values.forEach { $0.terminate() }
     }
 
+    func name(of id: UUID) -> String { names[id] ?? "" }
+
+    private func handle(_ event: SessionLog.Event, id: UUID) {
+        guard processes[id] != nil else { return }
+        switch event {
+        case .reconnecting(let attempt, let max, let delayMs):
+            states[id] = .reconnecting(attempt: attempt, max: max,
+                                       nextTry: Date().addingTimeInterval(Double(delayMs) / 1000))
+            reconnectPanels.show(id)
+        case .reconnected:
+            states[id] = .connected
+            reconnectPanels.hide(id)
+        case .reconnectFailed:
+            reconnectPanels.hide(id)
+        }
+    }
+
     private func finished(id: UUID, status: Int32, name: String, markers: SessionLog.Markers) {
         processes[id] = nil
+        names[id] = nil
+        reconnectPanels.hide(id)
         relays.removeValue(forKey: id)?.stop()
         let log = logURL(for: id)
-        let wasConnected = states[id] == .connected || markers.loggedOn
+        let wasConnected = states[id] != .connecting || markers.loggedOn
         states[id] = nil
 
-        if markers.authFailed {
+        if markers.replacedByOtherConnection {
+            failure = Failure(connectionID: id, title: String(localized: "\(name) was opened somewhere else"),
+                              message: String(localized: "Another device or app connected to this Windows session, so this connection was closed."),
+                              logURL: log, wrongPassword: false, canRetry: true)
+        } else if markers.reconnectFailed {
+            failure = Failure(connectionID: id, title: String(localized: "Lost the connection to \(name)"),
+                              message: String(localized: "Couldn't reconnect. Check the network and that the PC is on, then connect again."),
+                              logURL: log, wrongPassword: false, canRetry: true)
+        } else if markers.authFailed {
             failure = Failure(connectionID: id, title: String(localized: "Couldn't sign in to \(name)"),
                               message: String(localized: "The user name or password is wrong, or the account isn't allowed to sign in."), logURL: log, wrongPassword: true)
         } else if !wasConnected && status != 0 {
             var msg = String(localized: "The connection failed (code \(String(status))).")
             if markers.unreachable {
-                msg = String(localized: "Can't reach the PC. Check the address and port, that Remote Desktop is on, and that MacRDP is allowed in System Settings → Privacy & Security → Local Network.")
+                msg = String(localized: "Can't reach the PC. Check the address and port, that Remote Desktop is on, and that Fast RDP Client is allowed in System Settings → Privacy & Security → Local Network.")
             } else if markers.certificateError {
                 msg = String(localized: "The certificate couldn't be verified. Under Advanced → Server certificate, choose \"Trust and remember on first connection\".")
             }

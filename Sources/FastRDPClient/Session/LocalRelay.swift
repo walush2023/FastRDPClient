@@ -1,10 +1,10 @@
 import Foundation
 import Network
 
-/// Relays one RDP connection (TCP + UDP) through MacRDP: sdl-freerdp connects to 127.0.0.1:<port>,
-/// MacRDP forwards to the real host.
+/// Relays one RDP connection (TCP + UDP) through Fast RDP Client: sdl-freerdp connects to 127.0.0.1:<port>,
+/// the app forwards to the real host.
 ///
-/// Why: macOS "Local Network" privacy is granted per executable. MacRDP gets the system prompt, but a
+/// Why: macOS "Local Network" privacy is granted per executable. The app gets the system prompt, but a
 /// freshly built sdl-freerdp is denied silently with no prompt, so it could never reach a LAN host.
 /// Loopback traffic is not restricted, so routing through the already-allowed app always works.
 /// FreeRDP sends its UDP transport (MS-RDPEUDP) to the TCP peer address, so the UDP listener sits on the
@@ -14,7 +14,7 @@ final class LocalRelay: @unchecked Sendable {
     let remotePort: UInt16
     private(set) var localPort: UInt16 = 0
 
-    private let queue = DispatchQueue(label: "MacRDP.relay", qos: .userInteractive)
+    private let queue = DispatchQueue(label: "FastRDP.relay", qos: .userInteractive)
     private var tcpListener: NWListener?
     private var udpListener: NWListener?
     private var connections: [ObjectIdentifier: NWConnection] = [:]

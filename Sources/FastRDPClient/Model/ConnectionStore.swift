@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-/// Saved connections, persisted as JSON in ~/Library/Application Support/MacRDP/connections.json.
+/// Saved connections, persisted as JSON in ~/Library/Application Support/FastRDPClient/connections.json.
 @MainActor
 final class ConnectionStore: ObservableObject {
     @Published private(set) var connections: [Connection] = []
@@ -9,8 +9,14 @@ final class ConnectionStore: ObservableObject {
     let fileURL: URL
 
     init(directory: URL? = nil) {
-        let dir = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("MacRDP", isDirectory: true)
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let dir = directory ?? support.appendingPathComponent("FastRDPClient", isDirectory: true)
+        // The app used to be called MacRDP: move its saved PCs over once.
+        let legacy = support.appendingPathComponent("MacRDP", isDirectory: true)
+        if directory == nil, !FileManager.default.fileExists(atPath: dir.path),
+           FileManager.default.fileExists(atPath: legacy.path) {
+            try? FileManager.default.moveItem(at: legacy, to: dir)
+        }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         fileURL = dir.appendingPathComponent("connections.json")
         load()

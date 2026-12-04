@@ -1,10 +1,12 @@
-# MacRDP
+# Fast RDP Client
 
-**開源的 macOS 遠端桌面用戶端，取代 Microsoft「Windows App」，專為高幀率調校。**
+**給 Mac 用的開源遠端桌面（RDP）用戶端，專為高幀率調校。**
+
+適用 macOS 14 以上的 Apple Silicon Mac，用來連線到 Windows 電腦。
 
 [English](README.md) | 繁體中文
 
-MacRDP 的用法和 Windows App 一樣（儲存電腦、群組、相同的每台電腦設定），但把 Windows App 藏起來的效能選項開放出來：**UDP 傳輸**、**H.264 AVC444**、**不限幀率**。搭配幾項 Windows 端設定，原本被 Windows 鎖在約 30 fps 的 1080p 桌面，在區域網路上可以跑到 **75 fps 以上**。
+Fast RDP Client 的用法和 Windows App 一樣（儲存電腦、群組、相同的每台電腦設定），但把 Windows App 藏起來的效能選項開放出來：**UDP 傳輸**、**H.264 AVC444**、**不限幀率**。搭配幾項 Windows 端設定，原本被 Windows 鎖在約 30 fps 的 1080p 桌面，在區域網路上可以跑到 **75 fps 以上**。
 
 ## 實測
 
@@ -15,7 +17,7 @@ MacRDP 的用法和 Windows App 一樣（儲存電腦、群組、相同的每台
 | Windows 預設 | 32 | ClearCodec |
 | 套用 Windows 端設定，TCP | 78 | AVC444 |
 | 套用 Windows 端設定，UDP | 75 | AVC444 |
-| 套用 Windows 端設定，UDP，經 MacRDP 本機轉送（預設） | 72 | AVC444 |
+| 套用 Windows 端設定，UDP，經 Fast RDP Client 本機轉送（預設） | 72 | AVC444 |
 
 在延遲低於 1 ms 的區域網路，UDP 和 TCP 差不多；UDP 的好處在延遲較高或會掉封包的網路，例如 Wi-Fi 或從外面連回家。
 
@@ -36,18 +38,19 @@ MacRDP 的用法和 Windows App 一樣（儲存電腦、群組、相同的每台
 
 - 密碼只存在 macOS 鑰匙圈，經由 stdin 傳給 FreeRDP，不會出現在檔案或程序列表裡
 - 可以在 Finder 直接打開 `.rdp` 檔，也能匯入匯出
-- `MacRDP.app/Contents/MacOS/MacRDP --connect "<名稱或主機>"` 直接連線
+- 網路斷線時會自動重新連線（間隔 1、2、4、8 秒，之後每 10 秒），並顯示可取消的原生「重新連線中」視窗
+- `"Fast RDP Client.app/Contents/MacOS/FastRDPClient" --connect "<名稱或主機>"` 直接連線
 - 介面預設英文；macOS 語言設為繁體中文時顯示繁體中文
 
 ## 下載
 
-到 [Releases](https://github.com/walush2023/MacRDP/releases) 下載經過 Apple 公證的 DMG。需要 Apple Silicon Mac、macOS 14 以上，不需要 Homebrew。
+到 [Releases](https://github.com/walush2023/FastRDPClient/releases) 下載經過 Apple 公證的 DMG。需要 Apple Silicon Mac、macOS 14 以上，不需要 Homebrew。
 
-第一次連到區域網路上的電腦時，macOS 會詢問 MacRDP 能不能存取區域網路，請按**允許**。如果按了拒絕，到「系統設定 → 隱私權與安全性 → 區域網路」把 MacRDP 打開。
+第一次連到區域網路上的電腦時，macOS 會詢問 Fast RDP Client 能不能存取區域網路，請按**允許**。如果按了拒絕，到「系統設定 → 隱私權與安全性 → 區域網路」把 Fast RDP Client 打開。
 
 ## Windows 端設定
 
-MacRDP 預設就用 UDP、AVC444、不限幀率，但 **Windows 預設會把遠端桌面鎖在約 30 fps，也不一定用 H.264**，要在被連線的 Windows 上調整。
+Fast RDP Client 預設就用 UDP、AVC444、不限幀率，但 **Windows 預設會把遠端桌面鎖在約 30 fps，也不一定用 H.264**，要在被連線的 Windows 上調整。
 
 ### 一鍵設定
 
@@ -78,7 +81,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 ### 確認 UDP 有在用
 
-在電腦上按右鍵 →「顯示連線記錄」（`~/Library/Logs/MacRDP/<ID>.log`）。看到這行代表畫面走 UDP：
+在電腦上按右鍵 →「顯示連線記錄」（`~/Library/Logs/FastRDPClient/<ID>.log`）。看到這行代表畫面走 UDP：
 
 ```
 UDP multitransport tunnel ready
@@ -91,23 +94,23 @@ UDP multitransport tunnel ready
 需求：macOS 14 以上、Apple Silicon、Xcode Command Line Tools（`xcode-select --install`，不需要完整 Xcode）、[Homebrew](https://brew.sh)。
 
 ```bash
-git clone https://github.com/walush2023/MacRDP.git
-cd MacRDP
+git clone https://github.com/walush2023/FastRDPClient.git
+cd FastRDPClient
 scripts/build-freerdp.sh   # 編譯 FreeRDP（UDP + macOS 補丁），約 3–5 分鐘
-scripts/build-app.sh       # 建置 build/MacRDP.app，FreeRDP 包在裡面
-open build/MacRDP.app
+scripts/build-app.sh       # 建置 "build/Fast RDP Client.app"，FreeRDP 包在裡面
+open "build/Fast RDP Client.app"
 ```
 
-- `build-app.sh` 會先跑 `MacRDP --self-test`（參數組合與 `.rdp` 的檢查），並把 FreeRDP 需要的 Homebrew 函式庫（ffmpeg、SDL3、OpenSSL 等，約 46 個）複製進 App（[`scripts/bundle-dylibs.sh`](scripts/bundle-dylibs.sh)）。只有建置需要 Homebrew。
-- 會用鑰匙圈裡的 Developer ID 或 Apple Development 憑證簽章（可用 `SIGN_IDENTITY=<憑證>` 指定）。簽章固定，鑰匙圈才會一直信任 MacRDP；用臨時簽章的話，每次重新建置後 macOS 都會再問一次鑰匙圈密碼。
+- `build-app.sh` 會先跑 `FastRDPClient --self-test`（參數組合與 `.rdp` 的檢查），並把 FreeRDP 需要的 Homebrew 函式庫（ffmpeg、SDL3、OpenSSL 等，約 46 個）複製進 App（[`scripts/bundle-dylibs.sh`](scripts/bundle-dylibs.sh)）。只有建置需要 Homebrew。
+- 會用鑰匙圈裡的 Developer ID 或 Apple Development 憑證簽章（可用 `SIGN_IDENTITY=<憑證>` 指定）。簽章固定，鑰匙圈才會一直信任 Fast RDP Client；用臨時簽章的話，每次重新建置後 macOS 都會再問一次鑰匙圈密碼。
 
-**為什麼要本機轉送？** macOS 的區域網路權限是依執行檔判斷的，自己編譯的 `sdl-freerdp` 不會跳出詢問，而是直接被擋（錯誤是 `Couldn't get socket ip address`）。所以 FreeRDP 連到 `127.0.0.1`，再由 MacRDP 把 TCP 和 UDP 轉送到真正的主機。可以在「設定」關閉；經過 RD Gateway 的連線不使用轉送。
+**為什麼要本機轉送？** macOS 的區域網路權限是依執行檔判斷的，自己編譯的 `sdl-freerdp` 不會跳出詢問，而是直接被擋（錯誤是 `Couldn't get socket ip address`）。所以 FreeRDP 連到 `127.0.0.1`，再由 Fast RDP Client 把 TCP 和 UDP 轉送到真正的主機。可以在「設定」關閉；經過 RD Gateway 的連線不使用轉送。
 
 ## 專案結構
 
 ```
-Sources/MacRDP/
-  MacRDPApp.swift               App 進入點、選單、開啟 .rdp 檔
+Sources/FastRDPClient/
+  FastRDPClientApp.swift         App 進入點、選單、開啟 .rdp 檔
   Model/                        Connection（所有設定）、ConnectionStore（JSON）、Keychain、RDPFile
   Session/FreeRDPCommand.swift  設定 → FreeRDP 參數
   Session/SessionManager.swift  啟動 / 追蹤 sdl-freerdp、連線檢查、錯誤提示
@@ -115,12 +118,12 @@ Sources/MacRDP/
   Views/                        主視窗、電腦設定、密碼輸入
   SelfTest.swift                `--self-test` 檢查
 Resources/                      App 圖示、en.lproj / zh-Hant.lproj 翻譯
-patches/                        FreeRDP 補丁（原生全螢幕、不閃爍的啟動）
+patches/                        FreeRDP 補丁（原生全螢幕、不閃爍的啟動、重新連線間隔與事件）
 scripts/                        build-freerdp.sh、build-app.sh、bundle-dylibs.sh、release.sh、make-icon.swift
 tools/                          windows-setup.ps1、fps-test.html
 ```
 
-設定存在 `~/Library/Application Support/MacRDP/connections.json`，密碼存在鑰匙圈（服務名稱 `MacRDP`）。
+設定存在 `~/Library/Application Support/FastRDPClient/connections.json`，密碼存在鑰匙圈（服務名稱 `FastRDPClient`）。
 
 ## 授權
 

@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "MacRDP",
+    name: "FastRDPClient",
     platforms: [.macOS(.v14)],
     targets: [
         .executableTarget(
-            name: "MacRDP",
-            path: "Sources/MacRDP"
+            name: "FastRDPClient",
+            path: "Sources/FastRDPClient"
         ),
     ]
 )

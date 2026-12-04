@@ -287,9 +287,9 @@ struct PreferencesView: View {
                 Text("Search order: the FreeRDP inside the app → /opt/homebrew/bin → /usr/local/bin. The Homebrew build has no UDP support.")
             }
             Section {
-                Toggle("Relay connections through MacRDP", isOn: $useRelay)
+                Toggle("Relay connections through Fast RDP Client", isOn: $useRelay)
             } footer: {
-                Text("macOS asks only MacRDP, not FreeRDP, for Local Network access. With this on, FreeRDP connects to 127.0.0.1 and MacRDP relays TCP and UDP to the PC, so no extra permission is needed. Not used with an RD Gateway.")
+                Text("macOS asks only Fast RDP Client, not FreeRDP, for Local Network access. With this on, FreeRDP connects to 127.0.0.1 and Fast RDP Client relays TCP and UDP to the PC, so no extra permission is needed. Not used with an RD Gateway.")
             }
         }
         .formStyle(.grouped)

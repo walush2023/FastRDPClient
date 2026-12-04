@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 @main
-struct MacRDPApp: App {
+struct FastRDPClientApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var store = ConnectionStore()
     @StateObject private var sessions = SessionManager()
@@ -13,7 +13,7 @@ struct MacRDPApp: App {
     }
 
     var body: some Scene {
-        Window("MacRDP", id: "main") {
+        Window("Fast RDP Client", id: "main") {
             ContentView()
                 .environmentObject(store)
                 .environmentObject(sessions)
@@ -61,6 +61,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate()
     }
 
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NotificationCenter.default.addObserver(forName: .showMainWindow, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.showMainWindow() }
+        }
+    }
+
+    /// Quitting ends every open session (their connections run through this app), so ask first.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let count = MainActor.assumeIsolated { sessions?.runningCount ?? 0 }
+        guard count > 0 else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = count == 1
+            ? String(localized: "Quit Fast RDP Client and disconnect 1 session?")
+            : String(localized: "Quit Fast RDP Client and disconnect \(count) sessions?")
+        alert.informativeText = String(localized: "You stay signed in on the remote PCs; connect again to pick up where you left off.")
+        alert.addButton(withTitle: String(localized: "Disconnect and Quit"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        NSApp.activate()
+        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         MainActor.assumeIsolated { sessions?.disconnectAll() }
     }
@@ -72,9 +93,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension Notification.Name {
-    static let newConnection = Notification.Name("MacRDP.newConnection")
-    static let importRDP = Notification.Name("MacRDP.importRDP")
-    static let openRDPFiles = Notification.Name("MacRDP.openRDPFiles")
+    static let newConnection = Notification.Name("FastRDP.newConnection")
+    static let importRDP = Notification.Name("FastRDP.importRDP")
+    static let openRDPFiles = Notification.Name("FastRDP.openRDPFiles")
+    static let showMainWindow = Notification.Name("FastRDP.showMainWindow")
 }
 
 extension UTType {
