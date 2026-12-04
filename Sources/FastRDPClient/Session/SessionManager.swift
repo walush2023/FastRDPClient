@@ -23,7 +23,13 @@ final class SessionManager: ObservableObject {
         var canRetry = false
     }
 
-    @Published private(set) var states: [UUID: State] = [:]
+    @Published private(set) var states: [UUID: State] = [:] {
+        didSet {
+            for id in Set(oldValue.keys).union(states.keys) where oldValue[id] != states[id] {
+                panels.sync(id)
+            }
+        }
+    }
     @Published var failure: Failure? {
         // The alert lives in the main window: bring it back if it was closed or is on another Space.
         didSet { if failure != nil { NotificationCenter.default.post(name: .showMainWindow, object: nil) } }
@@ -32,7 +38,9 @@ final class SessionManager: ObservableObject {
     private var processes: [UUID: Process] = [:]
     private var relays: [UUID: LocalRelay] = [:]
     private var names: [UUID: String] = [:]
-    private lazy var reconnectPanels = ReconnectPanels(manager: self)
+    /// Sessions the user cancelled or disconnected: they end without an error alert.
+    private var cancelled: Set<UUID> = []
+    private lazy var panels = SessionPanels(manager: self)
 
     var runningCount: Int { processes.count }
     let logDirectory: URL
@@ -62,6 +70,8 @@ final class SessionManager: ObservableObject {
 
     func connect(_ c: Connection, credentials: FreeRDPCommand.Credentials, store: ConnectionStore) {
         guard processes[c.id] == nil, states[c.id] == nil else { return }
+        names[c.id] = c.displayName
+        cancelled.remove(c.id)
         if c.gateway.enabled {
             launch(c, credentials: credentials, store: store)
             return
@@ -71,9 +81,9 @@ final class SessionManager: ObservableObject {
             // Probing from the app itself makes macOS show its Local Network prompt for this app;
             // sdl-freerdp then inherits the permission. It also gives a clearer error than FreeRDP.
             let result = await Self.probe(host: c.host, port: c.port)
+            if cancelled.remove(c.id) != nil { return }
             switch result {
             case .reachable:
-                states[c.id] = nil
                 launch(c, credentials: credentials, store: store)
             case .localNetworkDenied:
                 states[c.id] = nil
@@ -133,6 +143,7 @@ final class SessionManager: ObservableObject {
 
     private func launch(_ c: Connection, credentials: FreeRDPCommand.Credentials, store: ConnectionStore) {
         guard let bin = Self.freerdpBinary() else {
+            states[c.id] = nil
             failure = Failure(connectionID: c.id, title: String(localized: "FreeRDP not found"),
                               message: String(localized: "Run scripts/build-freerdp.sh, or set the path to sdl-freerdp in Settings."),
                               logURL: logURL(for: c.id), wrongPassword: false)
@@ -184,6 +195,7 @@ final class SessionManager: ObservableObject {
             try p.run()
         } catch {
             relays.removeValue(forKey: id)?.stop()
+            states[id] = nil
             failure = Failure(connectionID: id, title: String(localized: "Couldn't start FreeRDP"), message: error.localizedDescription,
                               logURL: log, wrongPassword: false)
             return
@@ -200,10 +212,18 @@ final class SessionManager: ObservableObject {
     }
 
     func disconnect(_ id: UUID) {
-        processes[id]?.terminate()
+        if let p = processes[id] {
+            cancelled.insert(id)
+            p.terminate()
+        } else if states[id] == .connecting {
+            // Still checking that the PC is reachable: stop before FreeRDP starts.
+            cancelled.insert(id)
+            states[id] = nil
+        }
     }
 
     func disconnectAll() {
+        cancelled.formUnion(processes.keys)
         processes.values.forEach { $0.terminate() }
     }
 
@@ -215,23 +235,22 @@ final class SessionManager: ObservableObject {
         case .reconnecting(let attempt, let max, let delayMs):
             states[id] = .reconnecting(attempt: attempt, max: max,
                                        nextTry: Date().addingTimeInterval(Double(delayMs) / 1000))
-            reconnectPanels.show(id)
         case .reconnected:
             states[id] = .connected
-            reconnectPanels.hide(id)
         case .reconnectFailed:
-            reconnectPanels.hide(id)
+            // FreeRDP exits next; `finished` explains what happened.
+            break
         }
     }
 
     private func finished(id: UUID, status: Int32, name: String, markers: SessionLog.Markers) {
         processes[id] = nil
         names[id] = nil
-        reconnectPanels.hide(id)
         relays.removeValue(forKey: id)?.stop()
         let log = logURL(for: id)
         let wasConnected = states[id] != .connecting || markers.loggedOn
         states[id] = nil
+        if cancelled.remove(id) != nil { return }
 
         if markers.replacedByOtherConnection {
             failure = Failure(connectionID: id, title: String(localized: "\(name) was opened somewhere else"),

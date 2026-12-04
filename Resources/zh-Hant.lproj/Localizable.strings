@@ -186,3 +186,5 @@
 "Quit Fast RDP Client and disconnect %lld sessions?" = "要結束 Fast RDP Client 並中斷 %lld 個連線嗎？";
 "You stay signed in on the remote PCs; connect again to pick up where you left off." = "遠端電腦上仍保持登入，重新連線即可接續之前的工作。";
 "Disconnect and Quit" = "中斷並結束";
+"Connecting to %@…" = "正在連線到 %@…";
+"Setting up the remote session. This can take a moment the first time you sign in." = "正在準備遠端工作階段，第一次登入可能需要一點時間。";

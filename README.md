@@ -38,7 +38,7 @@ On a sub-millisecond LAN, UDP and TCP perform about the same. UDP helps on links
 
 - Passwords stay in the macOS Keychain and reach FreeRDP through stdin, never in a file or the process list
 - Open `.rdp` files from Finder, or import and export them
-- If the network drops, the session reconnects by itself (retrying after 1, 2, 4, 8, then every 10 s) and shows a native "Reconnecting…" window you can cancel
+- If the network drops, the session reconnects by itself (retrying after 1, 2, 4, 8, then every 10 s) and shows a native "Reconnecting…" window you can cancel; connecting shows the same kind of native window instead of FreeRDP's own dialog
 - `"Fast RDP Client.app/Contents/MacOS/FastRDPClient" --connect "<name or host>"` connects straight away
 - English interface, with Traditional Chinese when macOS is set to it
 

@@ -38,7 +38,7 @@ Fast RDP Client 的用法和 Windows App 一樣（儲存電腦、群組、相同
 
 - 密碼只存在 macOS 鑰匙圈，經由 stdin 傳給 FreeRDP，不會出現在檔案或程序列表裡
 - 可以在 Finder 直接打開 `.rdp` 檔，也能匯入匯出
-- 網路斷線時會自動重新連線（間隔 1、2、4、8 秒，之後每 10 秒），並顯示可取消的原生「重新連線中」視窗
+- 網路斷線時會自動重新連線（間隔 1、2、4、8 秒，之後每 10 秒），並顯示可取消的原生「重新連線中」視窗；連線時也是同樣的原生視窗，不再是 FreeRDP 內建的對話框
 - `"Fast RDP Client.app/Contents/MacOS/FastRDPClient" --connect "<名稱或主機>"` 直接連線
 - 介面預設英文；macOS 語言設為繁體中文時顯示繁體中文
 

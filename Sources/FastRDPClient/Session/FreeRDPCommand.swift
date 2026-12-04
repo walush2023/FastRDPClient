@@ -33,6 +33,8 @@ enum FreeRDPCommand {
             a.append("/auto-reconnect-max-retries:20")
         }
         a.append("/title:\(c.displayName)")
+        // Fast RDP Client shows its own native "Connecting…" window and error alerts.
+        a.append("-sdl-connection-dialog")
 
         if c.gateway.enabled, !c.gateway.host.isEmpty {
             var g = ["g:\(c.gateway.host):\(c.gateway.port)"]
