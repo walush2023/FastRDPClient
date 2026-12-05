@@ -1,6 +1,6 @@
 --- a/client/SDL/SDL3/sdl_context.cpp
 +++ b/client/SDL/SDL3/sdl_context.cpp
-@@ -343,8 +343,14 @@
+@@ -343,13 +343,25 @@
  	context->update->SetKeyboardIndicators = sdlInput::keyboard_set_indicators;
  	context->update->SetKeyboardImeStatus = sdlInput::keyboard_set_ime_status;
  
@@ -15,7 +15,18 @@
  	if (!sdl->setFullscreen(freerdp_settings_get_bool(context->settings, FreeRDP_Fullscreen) ||
  	                            freerdp_settings_get_bool(context->settings, FreeRDP_UseMultimon),
  	                        true))
-@@ -467,14 +473,27 @@
+ 		return FALSE;
+ 	sdl->setConnected(true);
++	/* fastrdp: tell the host app the session is up, so it can close its "Connecting" window. */
++	if (getenv("FASTRDP_EVENTS"))
++	{
++		(void)printf("FASTRDP_EVENT connected\n");
++		(void)fflush(stdout);
++	}
+ 	return TRUE;
+ }
+ 
+@@ -467,14 +479,27 @@
  				h = _windowHeight;
  			else
  				h = freerdp_settings_get_uint32(settings, FreeRDP_DesktopHeight);
@@ -43,7 +54,7 @@
  		}
  
  		if (freerdp_settings_get_bool(settings, FreeRDP_UseMultimon))
-@@ -834,6 +853,11 @@
+@@ -834,6 +859,11 @@
  			{
  				// Retry was successful, discard dialog
  				getDialog().show(false);

@@ -80,6 +80,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: String(localized: "Disconnect and Quit"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         NSApp.activate()
+        // If every session ends while the question is up (disconnected from the session window, or
+        // dropped by the PC), the question is moot: close it instead of leaving the app stuck behind it.
+        let watch = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                if (self?.sessions?.runningCount ?? 0) == 0 { NSApp.abortModal() }
+            }
+        }
+        RunLoop.main.add(watch, forMode: .modalPanel)
+        defer { watch.invalidate() }
         return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
     }
 

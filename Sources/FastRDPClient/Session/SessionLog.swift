@@ -20,8 +20,10 @@ final class SessionLog: @unchecked Sendable {
         var endedByServer = false
     }
 
-    /// Reconnect progress reported by the patched sdl-freerdp (`FASTRDP_EVENT ...` lines on stdout).
+    /// Session progress reported by the patched sdl-freerdp (`FASTRDP_EVENT ...` lines on stdout).
     enum Event: Sendable {
+        /// The connection is up and the session window exists (also after each reconnect).
+        case connected
         case reconnecting(attempt: Int, max: Int, delayMs: Int)
         case reconnected
         case reconnectFailed
@@ -95,6 +97,9 @@ final class SessionLog: @unchecked Sendable {
                 switch f.count > 1 ? f[1] : "" {
                 case "reconnecting" where f.count >= 5:
                     events.append(.reconnecting(attempt: Int(f[2]) ?? 0, max: Int(f[3]) ?? 0, delayMs: Int(f[4]) ?? 0))
+                case "connected":
+                    _markers.loggedOn = true
+                    events.append(.connected)
                 case "reconnected": events.append(.reconnected)
                 case "reconnect_failed":
                     _markers.reconnectFailed = true

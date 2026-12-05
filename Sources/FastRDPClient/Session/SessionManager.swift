@@ -235,7 +235,7 @@ final class SessionManager: ObservableObject {
         case .reconnecting(let attempt, let max, let delayMs):
             states[id] = .reconnecting(attempt: attempt, max: max,
                                        nextTry: Date().addingTimeInterval(Double(delayMs) / 1000))
-        case .reconnected:
+        case .connected, .reconnected:
             states[id] = .connected
         case .reconnectFailed:
             // FreeRDP exits next; `finished` explains what happened.
