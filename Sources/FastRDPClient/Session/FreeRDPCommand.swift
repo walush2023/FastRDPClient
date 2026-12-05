@@ -94,11 +94,14 @@ enum FreeRDPCommand {
 
         // Performance
         a.append("/network:\(c.network.rawValue)")
+        // On a LAN, re-sending a bitmap is cheap: ask Windows for the 16 MB graphics cache instead of
+        // the ~100 MB default, which is held in this Mac's memory.
+        let cache = c.network == .lan ? ",small-cache" : ""
         switch c.codec {
-        case .avc444: a.append("/gfx:AVC444")
-        case .avc420: a.append("/gfx:AVC420")
-        case .progressive: a.append("/gfx:progressive")
-        case .remoteFX: a.append("/gfx:RFX")
+        case .avc444: a.append("/gfx:AVC444" + cache)
+        case .avc420: a.append("/gfx:AVC420" + cache)
+        case .progressive: a.append("/gfx:progressive" + cache)
+        case .remoteFX: a.append("/gfx:RFX" + cache)
         case .legacy: a.append("-gfx")
         }
         a.append(c.transport == .udpPreferred ? "/multitransport:udp-preferred" : "-multitransport")

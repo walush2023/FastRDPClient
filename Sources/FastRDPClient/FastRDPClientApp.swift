@@ -10,6 +10,7 @@ struct FastRDPClientApp: App {
 
     init() {
         if CommandLine.arguments.contains("--self-test") { exit(SelfTest.run()) }
+        LegacySettings.migrateOnce()
     }
 
     var body: some Scene {

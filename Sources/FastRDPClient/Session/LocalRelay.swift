@@ -16,7 +16,7 @@ final class LocalRelay: @unchecked Sendable {
 
     private let queue = DispatchQueue(label: "FastRDP.relay", qos: .userInteractive)
     private var tcpListener: NWListener?
-    private var udpListener: NWListener?
+    private var udp: UDPRelay?
     private var connections: [ObjectIdentifier: NWConnection] = [:]
 
     init(host: String, port: Int) {
@@ -32,11 +32,10 @@ final class LocalRelay: @unchecked Sendable {
         var lastError: Error = NWError.posix(.EADDRINUSE)
         for port in candidates {
             do {
-                let tcp = try listener(port: port, udp: false)
+                let tcp = try listener(port: port)
                 do {
-                    let udp = try listener(port: port, udp: true)
+                    udp = try UDPRelay(localPort: port, remoteHost: remoteHost, remotePort: remotePort, queue: queue)
                     tcpListener = tcp
-                    udpListener = udp
                     localPort = port
                     return port
                 } catch {
@@ -53,7 +52,8 @@ final class LocalRelay: @unchecked Sendable {
     func stop() {
         queue.async { [self] in
             tcpListener?.cancel()
-            udpListener?.cancel()
+            udp?.stop()
+            udp = nil
             connections.values.forEach { $0.cancel() }
             connections.removeAll()
         }
@@ -61,15 +61,10 @@ final class LocalRelay: @unchecked Sendable {
 
     // MARK: Listeners
 
-    private func listener(port: UInt16, udp: Bool) throws -> NWListener {
-        let params: NWParameters
-        if udp {
-            params = .udp
-        } else {
-            let tcp = NWProtocolTCP.Options()
-            tcp.noDelay = true
-            params = NWParameters(tls: nil, tcp: tcp)
-        }
+    private func listener(port: UInt16) throws -> NWListener {
+        let tcp = NWProtocolTCP.Options()
+        tcp.noDelay = true
+        let params = NWParameters(tls: nil, tcp: tcp)
         params.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!)
         params.allowLocalEndpointReuse = false
         let l = try NWListener(using: params)
@@ -85,7 +80,7 @@ final class LocalRelay: @unchecked Sendable {
             }
         }
         l.newConnectionHandler = { [weak self] inbound in
-            self?.accept(inbound, udp: udp)
+            self?.accept(inbound)
         }
         l.start(queue: queue)
         if ready.wait(timeout: .now() + 3) == .timedOut {
@@ -99,15 +94,10 @@ final class LocalRelay: @unchecked Sendable {
         return l
     }
 
-    private func accept(_ inbound: NWConnection, udp: Bool) {
-        let params: NWParameters
-        if udp {
-            params = .udp
-        } else {
-            let tcp = NWProtocolTCP.Options()
-            tcp.noDelay = true
-            params = NWParameters(tls: nil, tcp: tcp)
-        }
+    private func accept(_ inbound: NWConnection) {
+        let tcp = NWProtocolTCP.Options()
+        tcp.noDelay = true
+        let params = NWParameters(tls: nil, tcp: tcp)
         let outbound = NWConnection(host: NWEndpoint.Host(remoteHost),
                                     port: NWEndpoint.Port(rawValue: remotePort)!, using: params)
         track(inbound); track(outbound)
@@ -129,13 +119,8 @@ final class LocalRelay: @unchecked Sendable {
         }
         inbound.start(queue: queue)
         outbound.start(queue: queue)
-        if udp {
-            pumpDatagrams(from: inbound, to: outbound, onClose: closeBoth)
-            pumpDatagrams(from: outbound, to: inbound, onClose: closeBoth)
-        } else {
-            pumpStream(from: inbound, to: outbound, onClose: closeBoth)
-            pumpStream(from: outbound, to: inbound, onClose: closeBoth)
-        }
+        pumpStream(from: inbound, to: outbound, onClose: closeBoth)
+        pumpStream(from: outbound, to: inbound, onClose: closeBoth)
     }
 
     private func track(_ c: NWConnection) {
@@ -157,16 +142,6 @@ final class LocalRelay: @unchecked Sendable {
             } else {
                 self?.pumpStream(from: src, to: dst, onClose: onClose)
             }
-        }
-    }
-
-    private func pumpDatagrams(from src: NWConnection, to dst: NWConnection, onClose: @escaping @Sendable () -> Void) {
-        src.receiveMessage { [weak self] data, _, _, error in
-            if let data, !data.isEmpty {
-                dst.send(content: data, completion: .idempotent)
-            }
-            if error != nil { onClose(); return }
-            self?.pumpDatagrams(from: src, to: dst, onClose: onClose)
         }
     }
 }

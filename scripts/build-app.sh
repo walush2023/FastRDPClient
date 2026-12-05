@@ -48,7 +48,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hant</string></array>
   <key>CFBundleDisplayName</key><string>Fast RDP Client</string>
-  <key>CFBundleIdentifier</key><string>com.walush.macrdp</string>
+  <key>CFBundleIdentifier</key><string>com.walush.fastrdpclient</string>
   <key>CFBundleExecutable</key><string>FastRDPClient</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
@@ -90,7 +90,7 @@ if [ -x "$ROOT/build/freerdp/bin/sdl-freerdp" ]; then
 <dict>
   <key>CFBundleName</key><string>Fast RDP Session</string>
   <key>CFBundleDisplayName</key><string>Fast RDP Session</string>
-  <key>CFBundleIdentifier</key><string>com.walush.macrdp.session</string>
+  <key>CFBundleIdentifier</key><string>com.walush.fastrdpclient.session</string>
   <key>CFBundleExecutable</key><string>sdl-freerdp</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
@@ -106,7 +106,7 @@ EOF
     mkdir -p "$HELPER/Contents/Resources"; cp "$ROOT/Resources/AppIcon.icns" "$HELPER/Contents/Resources/"
   fi
   for lib in "$HELPER/Contents/lib/"*.dylib; do [ -L "$lib" ] || sign "$lib"; done
-  sign --identifier com.walush.macrdp.session --entitlements "$ROOT/Resources/Session.entitlements" "$HELPER"
+  sign --identifier com.walush.fastrdpclient.session --entitlements "$ROOT/Resources/Session.entitlements" "$HELPER"
 else
   echo "!!  build/freerdp not found: the app will fall back to Homebrew's sdl-freerdp (no UDP)."
 fi
@@ -116,5 +116,5 @@ if [ "$SIGN_IDENTITY" = "-" ]; then
 else
   echo "==> Signing with $(security find-identity -v -p codesigning | grep "$SIGN_IDENTITY" | sed -E 's/.*"(.*)"/\1/' | sed -E 's/\(.*\)//')"
 fi
-sign --identifier com.walush.macrdp "$APP"
+sign --identifier com.walush.fastrdpclient "$APP"
 echo "==> Done: $APP"

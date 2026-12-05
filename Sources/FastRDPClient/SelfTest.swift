@@ -38,7 +38,7 @@ enum FreeRDPCommandTests {
         check(a.contains("/u:alice"))
         check(a.contains("/p:secret"))
         check(a.contains("/f"))
-        check(a.contains("/gfx:AVC444"))
+        check(a.contains { $0.hasPrefix("/gfx:AVC444") })
         check(a.contains("/multitransport:udp-preferred"))
         check(a.contains("/frame-ack:0"))
         check(a.contains("/clipboard:direction-to:all,files-to:all"))

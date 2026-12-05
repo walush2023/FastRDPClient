@@ -150,7 +150,7 @@ final class SessionManager: ObservableObject {
             return
         }
         var relayPort: UInt16?
-        if !c.gateway.enabled, UserDefaults.standard.object(forKey: "useRelay") as? Bool ?? true {
+        if !c.gateway.enabled, UserDefaults.standard.object(forKey: "useRelay") == nil || UserDefaults.standard.bool(forKey: "useRelay") {
             let relay = LocalRelay(host: c.host, port: c.port)
             let preferred = UInt16(40000 + Int(c.id.uuid.0) % 100 * 100 + Int(c.id.uuid.1) % 100)
             if let port = try? relay.start(preferredPort: preferred) {
