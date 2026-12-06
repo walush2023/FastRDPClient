@@ -37,7 +37,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/FastRDPClient"
 cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/" 2>/dev/null || true
-cp -R "$ROOT/Resources/"*.lproj "$APP/Contents/Resources/"   # English (default) + Traditional Chinese
+cp -R "$ROOT/Resources/"*.lproj "$APP/Contents/Resources/"   # English (default) + translations
 
 cat > "$APP/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -46,7 +46,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
 <dict>
   <key>CFBundleName</key><string>Fast RDP Client</string>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
-  <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hant</string></array>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hant</string><string>zh-Hans</string><string>ja</string><string>ko</string><string>de</string><string>fr</string><string>es</string><string>it</string><string>pt-BR</string><string>ru</string></array>
   <key>CFBundleDisplayName</key><string>Fast RDP Client</string>
   <key>CFBundleIdentifier</key><string>com.walush.fastrdpclient</string>
   <key>CFBundleExecutable</key><string>FastRDPClient</string>

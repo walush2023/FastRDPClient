@@ -70,26 +70,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Quitting ends every open session (their connections run through this app), so ask first.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        let count = MainActor.assumeIsolated { sessions?.runningCount ?? 0 }
-        guard count > 0 else { return .terminateNow }
-        let alert = NSAlert()
-        alert.messageText = count == 1
-            ? String(localized: "Quit Fast RDP Client and disconnect 1 session?")
-            : String(localized: "Quit Fast RDP Client and disconnect \(count) sessions?")
-        alert.informativeText = String(localized: "You stay signed in on the remote PCs; connect again to pick up where you left off.")
-        alert.addButton(withTitle: String(localized: "Disconnect and Quit"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
-        NSApp.activate()
+        MainActor.assumeIsolated {
+            let count = sessions?.runningCount ?? 0
+            guard count > 0 else { return .terminateNow }
+            askToQuit(sessionCount: count)
+            return .terminateLater
+        }
+    }
+
+    @MainActor private lazy var quitPanel = QuitPanel()
+    private var quitWatch: Timer?
+
+    @MainActor private func askToQuit(sessionCount count: Int) {
+        guard !quitPanel.isShown else { quitPanel.ask(sessionCount: count) { _ in }; return }
         // If every session ends while the question is up (disconnected from the session window, or
-        // dropped by the PC), the question is moot: close it instead of leaving the app stuck behind it.
+        // dropped by the PC), the question is moot: close it instead of leaving the app waiting on it.
         let watch = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                if (self?.sessions?.runningCount ?? 0) == 0 { NSApp.abortModal() }
+                guard let self, (self.sessions?.runningCount ?? 0) == 0 else { return }
+                self.quitPanel.cancel()
             }
         }
+        RunLoop.main.add(watch, forMode: .common)
         RunLoop.main.add(watch, forMode: .modalPanel)
-        defer { watch.invalidate() }
-        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+        quitWatch = watch
+        quitPanel.ask(sessionCount: count) { [weak self] quit in
+            self?.quitWatch?.invalidate()
+            self?.quitWatch = nil
+            NSApp.reply(toApplicationShouldTerminate: quit)
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
