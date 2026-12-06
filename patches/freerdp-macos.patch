@@ -68,7 +68,13 @@
  			else
 --- a/client/SDL/SDL3/sdl_window.cpp
 +++ b/client/SDL/SDL3/sdl_window.cpp
-@@ -22,6 +22,10 @@
+@@ -17,11 +17,16 @@
+  * See the License for the specific language governing permissions and
+  * limitations under the License.
+  */
++#include <algorithm>
+ #include <limits>
+ #include <sstream>
  #include <cmath>
  
  #include "sdl_window.hpp"
@@ -79,7 +85,7 @@
  #include "sdl_utils.hpp"
  
  #include <freerdp/utils/string.h>
-@@ -234,7 +238,37 @@
+@@ -234,7 +239,37 @@
  		SDL_Rect rect = {};
  		std::ignore = SDL_GetDisplayBounds(_displayID, &rect);
  		std::ignore = SDL_SetWindowPosition(_window, rect.x, rect.y);
@@ -117,7 +123,65 @@
  	std::ignore = SDL_SetWindowFullscreen(_window, enter);
  	std::ignore = SDL_SyncWindow(_window);
  }
-@@ -839,7 +873,13 @@
+@@ -322,6 +357,32 @@
+ 	WINPR_ASSERT(surface);
+ 	SDL_Rect dstRect = { offset.x + srcRect.x, offset.y + srcRect.y, srcRect.w, srcRect.h };
+ 	return blit(surface, srcRect, dstRect);
++}
++
++/* fastrdp: Metal copies every SDL_UpdateTexture through a freshly allocated staging texture, so
++ * hundreds of small dirty rects per frame (64x64 progressive tiles) cost far more than one larger
++ * upload. Draw many rects, or rects that fill most of their bounding box, as that one box. */
++static std::vector<SDL_Rect> coalesceRects(const std::vector<SDL_Rect>& rects)
++{
++	if (rects.size() < 2)
++		return rects;
++	int x0 = std::numeric_limits<int>::max();
++	int y0 = std::numeric_limits<int>::max();
++	int x1 = std::numeric_limits<int>::min();
++	int y1 = std::numeric_limits<int>::min();
++	long long area = 0;
++	for (const auto& r : rects)
++	{
++		x0 = std::min(x0, r.x);
++		y0 = std::min(y0, r.y);
++		x1 = std::max(x1, r.x + r.w);
++		y1 = std::max(y1, r.y + r.h);
++		area += 1ll * r.w * r.h;
++	}
++	const long long box = 1ll * (x1 - x0) * (y1 - y0);
++	if (rects.size() > 6 || box <= 2 * area)
++		return { { x0, y0, x1 - x0, y1 - y0 } };
++	return rects;
+ }
+ 
+ bool SdlWindow::drawRects(SDL_Surface* surface, SDL_Point offset,
+@@ -331,7 +392,7 @@
+ 	{
+ 		return drawRect(surface, offset, { 0, 0, surface->w, surface->h });
+ 	}
+-	for (auto& srcRect : rects)
++	for (auto& srcRect : coalesceRects(rects))
+ 	{
+ 		if (!drawRect(surface, offset, srcRect))
+ 			return false;
+@@ -363,12 +424,13 @@
+ }
+ 
+ bool SdlWindow::drawScaledRects(SDL_Surface* surface, const SDL_FPoint& scale,
+-                                const std::vector<SDL_Rect>& rects)
++                                const std::vector<SDL_Rect>& dirty)
+ {
+-	if (rects.empty())
++	if (dirty.empty())
+ 	{
+ 		return drawScaledRect(surface, scale, { 0, 0, surface->w, surface->h });
+ 	}
++	const auto rects = coalesceRects(dirty);
+ 
+ 	/* Upload every dirty rect before drawing any of them: scaling filters linearly, so the
+ 	 * edge of each drawn rect also samples the texels just outside it. Drawn one by one,
+@@ -839,7 +901,13 @@
  	SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN, true);
  	SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN, false);
  	SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_BORDERLESS_BOOLEAN, true);
@@ -131,7 +195,7 @@
  
  	auto window = SDL_CreateWindowWithProperties(props);
  	SDL_DestroyProperties(props);
-@@ -852,7 +892,11 @@
+@@ -852,7 +920,11 @@
  		SDL_Rect rect = {};
  		std::ignore = SDL_GetDisplayBounds(id, &rect);
  		std::ignore = SDL_SetWindowPosition(window, rect.x, rect.y);
